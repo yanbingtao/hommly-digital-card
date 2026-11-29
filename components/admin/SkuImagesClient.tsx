@@ -96,7 +96,11 @@ export function SkuImagesClient({staff=false}:{staff?:boolean}={}){
   },[batch?.source_count,isPhotoOnlyBatch,jobs]);
 
   async function createBatch(){
-    if(!ready)return;setBusy(true);setError('');setMessage('Creating batch and uploading original images…');
+    if(!ready)return;
+    setBusy(true);
+    setError('');
+    setMessage('Creating batch and uploading original images…');
+    let createdBatchId:string|null=null;
     try{
       const data=await api('batches',{
         theme:trimmedTheme,
@@ -105,20 +109,29 @@ export function SkuImagesClient({staff=false}:{staff?:boolean}={}){
         quality,
         photos:files.map(({file})=>({fileName:file.name,contentType:file.type,size:file.size}))
       });
+      createdBatchId=data.batchId;
       const storage=createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!,process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,{auth:{persistSession:false,autoRefreshToken:false}});
       for(let i=0;i<data.uploads.length;i++){
         const upload=data.uploads[i];const original=files[i]?.file;
         if(!original)throw new Error('Missing upload.');
         const blob=await normalize(original);
         const {error:uploadError}=await storage.storage.from(SKU_BUCKET).uploadToSignedUrl(upload.path,upload.token,blob,{contentType:'image/png'});
-        if(uploadError)throw new Error(`Upload failed for ${original.name}.`);
+        if(uploadError)throw new Error(`Upload failed for ${original.name}. The selected photos, theme and sticker text were kept so you can retry.`);
         setMessage(`Uploaded ${i+1}/${data.uploads.length}`);
       }
       await api(`batches/${data.batchId}`,{action:'ready'});
       await refresh(data.batchId);
       window.history.replaceState(null,'',`${window.location.pathname}?task=${data.batchId}`);
       setMessage('Uploads ready. Review the batch, then start paid generation.');
-    }catch(e){setError(e instanceof Error?e.message:'Batch creation failed.');}finally{setBusy(false);}
+    }catch(e){
+      setMessage('');
+      const detail=e instanceof Error?e.message:'Batch creation failed.';
+      setError(createdBatchId
+        ? `${detail} A temporary batch may have been created (${createdBatchId}). Refresh progress or retry after expiry cleanup.`
+        : detail);
+    }finally{
+      setBusy(false);
+    }
   }
 
   async function runBatch(){
@@ -139,11 +152,15 @@ export function SkuImagesClient({staff=false}:{staff?:boolean}={}){
         await refresh(id);if(result.stop)throw new Error(result.error);if(result.done)break;
       }
       setMessage(stop.current?'Paused after the current image. Queued tasks remain available until expiry.':'Batch processing finished.');
-    }catch(e){setError(e instanceof Error?e.message:'Generation interrupted.');await refresh(id).catch(()=>{});}finally{setRunning(false);}
+    }catch(e){
+      setMessage('');
+      setError(e instanceof Error?e.message:'Generation interrupted.');
+      await refresh(id).catch(()=>{});
+    }finally{setRunning(false);}
   }
 
   async function downloadZip(){
-    if(!batch)return;setBusy(true);setError('');
+    if(!batch)return;setBusy(true);setError('');setMessage('Preparing ZIP download…');
     try{
       const state=await refresh(batch.id);const JSZip=(await import('jszip')).default;const zip=new JSZip();
       for(const job of state.jobs){if(job.outputUrl){const response=await fetch(job.outputUrl);if(!response.ok)throw new Error('Download failed. Refresh and retry.');zip.file(`${job.sku}.png`,await response.arrayBuffer());}}
@@ -163,7 +180,11 @@ export function SkuImagesClient({staff=false}:{staff?:boolean}={}){
         jobs:state.jobs.map(({outputUrl,...j})=>j)
       },null,2));
       saveBlob(await zip.generateAsync({type:'blob'}),`hommly-${batch.id}.zip`);
-    }catch(e){setError(e instanceof Error?e.message:'Download failed.');}finally{setBusy(false);}
+      setMessage('ZIP download started.');
+    }catch(e){
+      setMessage('');
+      setError(e instanceof Error?e.message:'Download failed.');
+    }finally{setBusy(false);}
   }
 
   return <main className="min-h-screen bg-[#fdf8f3] px-5 py-8"><div className="mx-auto max-w-6xl">

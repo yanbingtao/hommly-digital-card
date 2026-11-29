@@ -74,7 +74,15 @@ export async function POST(request:Request) {
       ...brand
     };
     const {error:batchError}=await skuStore().from('sku_image_batches').insert(batch);
-    if(batchError)throw new Error('SKU storage is not ready. Apply the isolated SKU migration.');
+    if(batchError){
+      console.error('[sku-images] batch insert failed', {
+        code: batchError.code,
+        message: batchError.message,
+        details: batchError.details,
+        hint: batchError.hint,
+      });
+      throw new Error(describeSkuStorageError(batchError, 'batch'));
+    }
     const jobs=rows.flatMap((entry)=>
       skuVariants(entry.row,'photo_only').map((variant)=>({
         batch_id:id,
@@ -87,13 +95,45 @@ export async function POST(request:Request) {
       }))
     );
     const {error:jobError}=await skuStore().from('sku_image_jobs').insert(jobs);
-    if(jobError)throw new Error('Unable to create SKU tasks.');
+    if(jobError){
+      console.error('[sku-images] job insert failed', {
+        code: jobError.code,
+        message: jobError.message,
+        details: jobError.details,
+        hint: jobError.hint,
+        batchId: id,
+      });
+      // Avoid leaving an empty batch that can never progress.
+      await skuStore().from('sku_image_batches').delete().eq('id', id);
+      throw new Error(describeSkuStorageError(jobError, 'jobs'));
+    }
     const uploads=[];
     for(const entry of paths){
       const {data,error}=await skuStore().storage.from(SKU_BUCKET).createSignedUploadUrl(entry.path);
-      if(error || !data)throw new Error('Unable to issue private upload URLs.');
+      if(error || !data){
+        console.error('[sku-images] signed upload URL failed', {
+          message: error?.message,
+          batchId: id,
+          path: entry.path,
+        });
+        await skuStore().from('sku_image_batches').delete().eq('id', id);
+        throw new Error('Unable to issue private upload URLs. Check the sku-images storage bucket configuration.');
+      }
       uploads.push({...entry,token:data.token});
     }
     return NextResponse.json({batchId:id,uploads,batchName:batch.name});
   }catch(error){return NextResponse.json({error:error instanceof z.ZodError?'Invalid batch input.':error instanceof Error?error.message:'Unable to create batch.'},{status:400});}
+}
+
+function describeSkuStorageError(error:{code?:string;message?:string;details?:string;hint?:string}, stage:'batch'|'jobs'){
+  const text=`${error.code || ''} ${error.message || ''} ${error.details || ''} ${error.hint || ''}`.toLowerCase();
+  if(text.includes('workflow') || text.includes('name_sticker_text') || text.includes('source_count') || text.includes('photo-only') || text.includes('schema cache') || error.code==='PGRST204'){
+    return 'SKU photo-only database columns are missing. Apply supabase/migrations/20261129213000_sku_photo_only_workflow.sql to the production Supabase project, then retry.';
+  }
+  if(stage==='jobs' && (text.includes('variant') || text.includes('check'))){
+    return 'SKU job variant constraint is outdated. Apply the photo-only workflow migration so photo-only jobs are allowed, then retry.';
+  }
+  return stage==='batch'
+    ? 'Unable to create the SKU batch in storage. Check the SKU tables and service-role configuration, then retry.'
+    : 'Unable to create SKU tasks. Check the SKU jobs table configuration, then retry.';
 }
