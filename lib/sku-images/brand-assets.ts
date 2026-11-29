@@ -1,7 +1,7 @@
 import sharp from 'sharp';
 import { randomUUID, createHash } from 'crypto';
 import { skuStore, readAsset } from './store';
-import { SKU_BUCKET, type SkuInput } from './types';
+import { SKU_BUCKET, isLegacyInput, type SkuInput, type SkuWorkflow } from './types';
 export type BrandKind = 'logo' | 'halal';
 export type BrandAsset = { id:string; kind:BrandKind; path:string|null; filename:string|null; sha256:string|null; bytes:number|null; width:number|null; height:number|null; created_at:string; removed:boolean; previewUrl?:string };
 export const BRAND_MAX_BYTES=3*1024*1024;
@@ -37,14 +37,18 @@ export async function replaceBrandAsset(kind:BrandKind,file:{body:Buffer;mime:st
   if(error){if(path)await skuStore().storage.from(SKU_BUCKET).remove([path]);throw new Error('Could not save brand asset version.');}
   return id;
 }
-export function resolveBatchBrandAssets(assets:{logo:BrandAsset|null;halal:BrandAsset|null},rows:SkuInput[]) {
+export function resolveBatchBrandAssets(
+  assets:{logo:BrandAsset|null;halal:BrandAsset|null},
+  rows:SkuInput[],
+  workflow: SkuWorkflow = 'excel_legacy'
+) {
   if(!assets.logo?.path)throw new Error('Official Hommly Logo is missing. Ask an administrator to configure Brand Assets.');
-  const affected=rows.filter(r=>r.halal);
+  const affected=workflow === 'excel_legacy' ? rows.filter((r)=>isLegacyInput(r) && r.halal) : [];
   if(affected.length && !assets.halal?.path)throw new Error(`Authorized Halal Mark is missing. Blocked Halal Yes rows: ${affected.map(r=>r.sku).join(', ')}. Ask an administrator to configure Brand Assets.`);
   return {logo_path:assets.logo.path,logo_asset_id:assets.logo.id,halal_path:affected.length?assets.halal!.path:null,halal_asset_id:affected.length?assets.halal!.id:null};
 }
-export async function batchBrandSnapshot(rows:SkuInput[]) {
-  const resolved=resolveBatchBrandAssets(await currentBrandAssets(),rows);
+export async function batchBrandSnapshot(rows:SkuInput[], workflow: SkuWorkflow = 'excel_legacy') {
+  const resolved=resolveBatchBrandAssets(await currentBrandAssets(),rows,workflow);
   // Detect missing/corrupt persisted assets before accepting a batch.
   await readAsset(resolved.logo_path);if(resolved.halal_path)await readAsset(resolved.halal_path);
   return resolved;

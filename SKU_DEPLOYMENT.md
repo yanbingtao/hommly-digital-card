@@ -1,6 +1,6 @@
 # Internal SKU Image Generator
 
-The approved local generator is preserved in its separate release snapshot. This integration uses the same unified modern ecommerce prompt direction, GPT Image 2.5 options, paired sticker variants and three subtle hommly.sg watermarks.
+The current SKU Image Generator uses a simplified photo-only workflow. Users upload original product photos directly, choose a batch theme, provide the existing name sticker text, and then explicitly start paid generation. The tool reuses the existing private storage, signed upload, batch tracking, sequential processing, and watermark pipeline.
 
 ## Routes and isolation
 
@@ -14,16 +14,16 @@ All SKU page/API routes require existing administrator authentication. Paid muta
 2. Apply `supabase/migrations/20261012160000_add_internal_sku_images.sql` to a preview/test Supabase project first. It only creates isolated SKU tables/bucket.
 3. Configure the following in Preview: existing admin credentials and Supabase URL/public/service-role keys, plus `SKU_IMAGES_ENABLED=true` and a server-side `OPENAI_API_KEY`. Do not expose either private key with a NEXT_PUBLIC prefix.
 4. Enable/verify Vercel Fluid Compute so the process function can use its 300-second maximum. Each API invocation generates one variant, not an entire batch. SDK timeout is 240 seconds, with zero automatic retries. Streamed heartbeat events keep the connection active.
-5. Verify admin sign-in → portal → both tools; logged-out and cross-origin API rejection; direct signed photo uploads; one source → two outputs; private persisted history and ZIP download. Confirm existing eCard edit/view/QR functions and original tests.
+5. Verify admin sign-in → portal → both tools; logged-out and cross-origin API rejection; direct signed photo uploads; one source photo → one output image; private persisted history and ZIP download. Confirm existing eCard edit/view/QR functions and original tests.
 6. Only then apply the isolated migration to the selected production Supabase instance, configure the new Production variables and promote the tested commit through existing Vercel Git deployment.
 
 ## Batch behavior and limitations
 
-1–100 sources → 2–200 outputs. Photos and logo references are normalized in the browser, including HEIC/HEIF conversion. Excel headers and SKUs are validated. Case/extension filenames match only when unambiguous. Product details/branding are visual references, not pixel locks. No automatic masking or source-patch restoration.
+1–100 uploaded photos → 1–100 outputs. Photos and logo references are normalized in the browser, including HEIC/HEIF conversion. No Excel file is required for the new workflow. Batch names and internal SKUs are generated automatically from the theme, timestamp, and source filenames. Product details/branding are treated as authoritative references in the prompt, but pixel-perfect preservation still depends on the image model.
 
 The browser drives sequential per-variant invocations; keep the page open while a batch runs. This first integration does not add an autonomous background worker. Pausing or closing the browser leaves unstarted tasks queued; already submitted work can finish on the server. Return to saved batch history to resume. Running tasks interrupted for more than ten minutes require explicit review and retry because a previous request may already have charged. Persisted source/variant state and a partial unique index prevent concurrent duplicate processing in the same batch. A succeeded variant cannot be automatically retried. No automatic retries after quota/auth errors.
 
-The unwatermarked with-sticker result is stored privately for the second edit; download results get watermarks once. Files and reports persist in Supabase across Vercel deployments. Incomplete uploads remain unready and cannot run; create a new batch if upload failed. Retention/deletion of SKU assets is separate from existing Digital Card cleanup and must be configured later for regular use.
+Generated results are watermarked once before download. Files and reports persist in Supabase across Vercel deployments. Incomplete uploads remain unready and cannot run; create a new batch if upload failed. Retention/deletion of SKU assets is separate from existing Digital Card cleanup and must be configured later for regular use.
 
 Hosting and OpenAI usage are separately billed. Confirm the Vercel account plan permits the intended business use. Production publishing and new paid image tests are not performed merely by installing this integration.
 
@@ -33,7 +33,7 @@ Apply `supabase/migrations/20261013010000_add_sku_brand_assets.sql` before deplo
 
 Administrators configure assets at `/admin/sku-images/brand-assets`. Files are fully decoded/validated server-side (static PNG/JPEG/WebP, 3 MB upload, 25 million pixel maximum) and normalized to PNG in the existing private `sku-images` bucket. A server-generated UUID path is never overwritten. Metadata includes version UUID, UTC timestamp, original filename, image dimensions, byte count and SHA256. A transactional database function publishes a version and changes its current pointer together. Removal publishes a tombstone; it does not delete historical objects. Batch creation captures the selected version IDs and immutable paths once. No client-supplied logo paths are accepted.
 
-The New Batch form only uploads product photos. A configured logo is required. Halal Yes rows require the authorized mark; affected SKUs are listed and creation is blocked until configuration or row correction. Halal No rows never send the mark to OpenAI, even when another row in the same batch uses it.
+The New Batch form uploads product photos directly. A configured Hommly logo is required. The new photo-only workflow does not require a Halal asset and never sends a Halal mark to OpenAI. Historical Excel-based batches remain readable and continue to use their original legacy behavior.
 
 Optional staff access uses the existing cookie-session conventions with separate `SKU_STAFF_USERNAME` and `SKU_STAFF_PASSWORD` server variables. Staff sign in at `/staff/login` and use `/staff/sku-images`. These credentials grant SKU use only, never eCard access or asset mutations. Do not distribute the administrator credentials to staff. Existing administrator login and eCard routes remain unchanged. Signed preview URLs expire after ten minutes; refresh settings to renew them.
 
