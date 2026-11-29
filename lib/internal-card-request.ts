@@ -3,10 +3,14 @@ import { validateIndividualRecipientCount } from './individual-recipient-count';
 
 export const SHOPEE_ORDER_ID_RE = /^[A-Za-z0-9]{6,32}$/;
 export const SHOPIFY_ORDER_GID_RE = /^gid:\/\/shopify\/Order\/\d+$/;
+export const LAZADA_ORDER_ID_RE = /^\d{6,32}$/;
 
 export function isValidAutomationOrderId(platform: string, orderId: string): boolean {
   if (platform === 'shopify') {
     return SHOPIFY_ORDER_GID_RE.test(orderId);
+  }
+  if (platform === 'lazada') {
+    return LAZADA_ORDER_ID_RE.test(orderId);
   }
   return SHOPEE_ORDER_ID_RE.test(orderId);
 }

@@ -6,7 +6,7 @@ import { isValidAutomationOrderId } from './internal-card-request';
 import { buildIndividualInternalCardResponse } from './internal-card-response';
 import type { CardWithOrder } from './types';
 
-export const MANUAL_LOOKUP_PLATFORMS = ['shopee', 'shopify', 'admin'] as const;
+export const MANUAL_LOOKUP_PLATFORMS = ['shopee', 'shopify', 'lazada', 'admin'] as const;
 export type ManualLookupPlatform = (typeof MANUAL_LOOKUP_PLATFORMS)[number];
 
 const UUID_RE =

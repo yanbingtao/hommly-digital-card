@@ -325,12 +325,27 @@ describe('parseEditPinLookupQuery', () => {
       false
     );
     const unknown = parseEditPinLookupQuery(
-      new URLSearchParams({ platform: 'lazada', order_id: '260814ABCD12' })
+      new URLSearchParams({ platform: 'tiktok', order_id: '260814ABCD12' })
     );
     expect(unknown.ok).toBe(false);
     if (!unknown.ok) {
       expect(unknown.code).toBe(EDIT_PIN_LOOKUP_ERROR.INVALID_PLATFORM);
       expect(unknown.httpStatus).toBe(400);
+    }
+    const lazadaShape = parseEditPinLookupQuery(
+      new URLSearchParams({ platform: 'lazada', order_id: '260814ABCD12' })
+    );
+    expect(lazadaShape.ok).toBe(false);
+    if (!lazadaShape.ok) {
+      expect(lazadaShape.code).toBe(EDIT_PIN_LOOKUP_ERROR.INVALID_ORDER_ID);
+    }
+    const lazada = parseEditPinLookupQuery(
+      new URLSearchParams({ platform: 'lazada', order_id: '175025250300140' })
+    );
+    expect(lazada.ok).toBe(true);
+    if (lazada.ok) {
+      expect(lazada.platform).toBe('lazada');
+      expect(lazada.orderId).toBe('175025250300140');
     }
     const admin = parseEditPinLookupQuery(
       new URLSearchParams({ platform: 'admin', order_id: 'SET-260814ABCD12' })

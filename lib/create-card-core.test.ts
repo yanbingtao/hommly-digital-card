@@ -259,6 +259,20 @@ describe('internal request validation', () => {
     expect(parseInternalCreateCardRequest({ platform: 'lazada', order_id: '260810ABC123XY' }).ok).toBe(
       false
     );
+    expect(
+      parseInternalCreateCardRequest({
+        platform: 'lazada',
+        order_id: '175025250300140',
+        recipient_count: 1,
+      }).ok
+    ).toBe(true);
+    expect(
+      parseInternalCreateCardRequest({
+        platform: 'shopee',
+        order_id: '175025250300140',
+        recipient_count: 1,
+      }).ok
+    ).toBe(true);
   });
 });
 

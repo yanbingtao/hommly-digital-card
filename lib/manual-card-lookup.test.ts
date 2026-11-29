@@ -51,6 +51,19 @@ describe('parseManualLookupQuery', () => {
     ).toBe(false);
   });
 
+  it('accepts a numeric Lazada order id and rejects a Shopee-shaped one', () => {
+    expect(
+      parseManualLookupQuery(
+        new URLSearchParams({ platform: 'lazada', order_id: '175025250300140' })
+      ).ok
+    ).toBe(true);
+    expect(
+      parseManualLookupQuery(
+        new URLSearchParams({ platform: 'lazada', order_id: '260823CANARY01' })
+      ).ok
+    ).toBe(false);
+  });
+
   it('rejects a missing identifier', () => {
     const parsed = parseManualLookupQuery(new URLSearchParams({ platform: 'admin' }));
     expect(parsed.ok).toBe(false);
